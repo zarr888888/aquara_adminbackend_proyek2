@@ -3,21 +3,25 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\PasarResource\Pages;
-use App\Filament\Resources\PasarResource\RelationManagers;
+use App\Filament\Support\ModerationActions;
 use App\Models\Pasar;
-use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class PasarResource extends Resource
 {
     protected static ?string $model = Pasar::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationIcon = 'heroicon-o-building-storefront';
+    protected static ?string $navigationLabel = 'Pasar';
+    protected static ?string $modelLabel = 'Penawaran Pasar';
+    protected static ?string $pluralModelLabel = 'Penawaran Pasar';
+    protected static ?string $navigationGroup = 'LAYANAN & OPERASIONAL';
+    protected static ?int $navigationSort = 5;
 
     public static function form(Form $form): Form
     {
@@ -25,7 +29,7 @@ class PasarResource extends Resource
             ->schema([
                 \Filament\Forms\Components\Select::make('user_id')
                     ->relationship('user', 'name')
-                    ->label('Nama Penjual (User)')
+                    ->label('Nama penjual')
                     ->searchable()
                     ->required(),
                 
@@ -39,9 +43,35 @@ class PasarResource extends Resource
                 \Filament\Forms\Components\TextInput::make('harga')
                     ->required()
                     ->numeric()
+                    ->minValue(0)
                     ->prefix('Rp')
                     ->suffix('/ Kg'),
-                
+
+                // Kolom Stok (Fase 1 - Katalog Produk)
+                \Filament\Forms\Components\TextInput::make('stok')
+                    ->label('Stok')
+                    ->required()
+                    ->numeric()
+                    ->minValue(0)
+                    ->default(0)
+                    ->suffix('Kg'),
+
+                // Kolom Kategori (Fase 1 - Katalog Produk)
+                \Filament\Forms\Components\Select::make('kategori')
+                    ->label('Kategori Komoditas')
+                    ->options(\App\Models\Pasar::KATEGORI_OPTIONS)
+                    ->default('tawar')
+                    ->required()
+                    ->native(false),
+
+                // Kolom Tipe Penjualan (Fase 1 - Katalog Produk)
+                \Filament\Forms\Components\Select::make('tipe_penjualan')
+                    ->label('Tipe Penjualan')
+                    ->options(\App\Models\Pasar::TIPE_PENJUALAN_OPTIONS)
+                    ->default('eceran')
+                    ->required()
+                    ->native(false),
+
                 // Kolom WA
                 \Filament\Forms\Components\TextInput::make('nomor_wa')
                     ->label('Nomor WhatsApp Penjual')
@@ -62,11 +92,32 @@ class PasarResource extends Resource
                     ->columnSpanFull(),
                 
                 // Kolom Foto
-                \Filament\Forms\Components\FileUpload::make('foto')
+                \App\Support\CloudinaryFileUpload::make('foto')
                     ->image()
                     ->directory('pasar-fotos')
                     ->columnSpanFull(),
             ]);
+    }
+
+    public static function infolist(Infolist $infolist): Infolist
+    {
+        return $infolist->schema([
+            TextEntry::make('nama_ikan')->label('Postingan'),
+            TextEntry::make('user.name')->label('Penjual'),
+            TextEntry::make('created_at')->label('Waktu unggah')->dateTime(),
+            TextEntry::make('harga')->money('idr'),
+            TextEntry::make('stok')->suffix(' Kg'),
+            TextEntry::make('satuan_jual')->label('Satuan jual'),
+            TextEntry::make('kategori'),
+            TextEntry::make('tipe_penjualan')->label('Tipe jual'),
+            TextEntry::make('nomor_wa')->label('Nomor WhatsApp penjual'),
+            TextEntry::make('lokasi'),
+            TextEntry::make('latitude'),
+            TextEntry::make('longitude'),
+            TextEntry::make('deskripsi')->columnSpanFull()->extraAttributes(['class' => 'whitespace-pre-wrap break-words']),
+            ModerationActions::attachment('foto')->columnSpanFull(),
+            ModerationActions::history(),
+        ]);
     }
 
     public static function table(Table $table): Table
@@ -84,20 +135,46 @@ class PasarResource extends Resource
                 \Filament\Tables\Columns\TextColumn::make('harga')
                     ->money('idr') 
                     ->sortable(),
+                \Filament\Tables\Columns\TextColumn::make('stok')
+                    ->label('Stok')
+                    ->suffix(' Kg')
+                    ->sortable(),
+                \Filament\Tables\Columns\TextColumn::make('kategori')
+                    ->label('Kategori')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => \App\Models\Pasar::KATEGORI_OPTIONS[$state] ?? $state)
+                    ->color(fn (string $state): string => match ($state) {
+                        'tawar' => 'info',
+                        'laut' => 'primary',
+                        'olahan' => 'success',
+                        default => 'gray',
+                    })
+                    ->sortable(),
+                \Filament\Tables\Columns\TextColumn::make('tipe_penjualan')
+                    ->label('Tipe Jual')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => \App\Models\Pasar::TIPE_PENJUALAN_OPTIONS[$state] ?? $state)
+                    ->color(fn (string $state): string => match ($state) {
+                        'grosir' => 'warning',
+                        default => 'gray',
+                    })
+                    ->sortable(),
                 \Filament\Tables\Columns\TextColumn::make('lokasi')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('moderated_at')->label('Dihapus pada')->dateTime()->sortable()
+                    ->visible(fn ($livewire): bool => $livewire->activeTab === 'riwayat'),
             ])
             ->filters([
-                //
+                \Filament\Tables\Filters\SelectFilter::make('kategori')
+                    ->label('Kategori')
+                    ->options(\App\Models\Pasar::KATEGORI_OPTIONS),
+                \Filament\Tables\Filters\SelectFilter::make('tipe_penjualan')
+                    ->label('Tipe Penjualan')
+                    ->options(\App\Models\Pasar::TIPE_PENJUALAN_OPTIONS),
             ])
             ->actions([
-                \Filament\Tables\Actions\ViewAction::make(),
-                \Filament\Tables\Actions\DeleteAction::make(),
-            ])
-            ->bulkActions([
-                \Filament\Tables\Actions\BulkActionGroup::make([
-                    \Filament\Tables\Actions\DeleteBulkAction::make(),
-                ]),
+                Tables\Actions\ViewAction::make()->label('Lihat detail'),
+                ModerationActions::remove(),
             ]);
     }
 

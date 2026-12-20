@@ -3,98 +3,115 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ProfileProductResource;
 use App\Models\Pasar;
+use App\Support\InboxNotifications;
+use App\Traits\UploadsToCloudinary;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PasarController extends Controller
 {
+    use UploadsToCloudinary;
+
+    private function locationRules(): array
+    {
+        return [
+            'lokasi' => 'required_without:latitude|nullable|string|max:255',
+            'latitude' => 'required_with:longitude|nullable|numeric|between:-90,90',
+            'longitude' => 'required_with:latitude|nullable|numeric|between:-180,180',
+        ];
+    }
+
+    private function saleLocation(array $data): array
+    {
+        if (isset($data['latitude'], $data['longitude'])) {
+            return [
+                'lokasi' => sprintf('%.6F, %.6F', $data['latitude'], $data['longitude']),
+                'latitude' => $data['latitude'],
+                'longitude' => $data['longitude'],
+            ];
+        }
+
+        // Earlier APKs still send only the original text field.
+        return ['lokasi' => $data['lokasi']];
+    }
+
     public function index()
     {
-        $pasars = Pasar::with('user')->latest()->get();
+        $pasars = Pasar::with('user:id,name,foto_profil')->latest()->get();
 
         return response()->json([
             'success' => true,
             'message' => 'Daftar Jualan Pasar Berhasil Diambil',
-            'data' => $pasars
+            'data' => ProfileProductResource::collection($pasars),
         ], 200);
     }
 
     public function store(Request $request)
     {
-        $request->validate([
-            'user_id' => 'required',
-            'nama_ikan' => 'required',
-            'harga' => 'required|numeric',
-            'deskripsi' => 'required',
-            'nomor_wa' => 'required',
-            'lokasi' => 'required',
+        $data = $request->validate([
+            'nama_ikan' => 'required|string|max:255',
+            'harga' => 'required|numeric|min:0|max:999999999',
+            'deskripsi' => 'required|string|max:2000',
+            'nomor_wa' => 'required|string|max:20',
+            ...$this->locationRules(),
+            'stok' => 'nullable|integer|min:0|max:999999999',
+            'kategori' => ['nullable', 'string', Rule::in(array_keys(Pasar::KATEGORI_OPTIONS))],
+            'tipe_penjualan' => ['nullable', 'string', Rule::in(array_keys(Pasar::TIPE_PENJUALAN_OPTIONS))],
             'foto' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
         ]);
 
         $fotoPath = null;
         if ($request->hasFile('foto')) {
-            $fotoPath = $request->file('foto')->store('pasar-fotos', 'public');
+            $fotoPath = $this->uploadFotoToCloudinary($request->file('foto'), 'samudera/pasar-fotos');
         }
 
-        $pasar = \App\Models\Pasar::create([
-            'user_id' => $request->user_id,
-            'nama_ikan' => $request->nama_ikan,
-            'harga' => $request->harga,
-            'deskripsi' => $request->deskripsi,
-            'nomor_wa' => $request->nomor_wa,
-            'lokasi' => $request->lokasi,
-            'foto' => $fotoPath,
-        ]);
+        $pasar = DB::transaction(function () use ($request, $data, $fotoPath) {
+            $pasar = Pasar::create([
+                'user_id' => $request->user()->id,
+                'nama_ikan' => $request->nama_ikan,
+                'harga' => $request->harga,
+                'deskripsi' => $request->deskripsi,
+                'nomor_wa' => $request->nomor_wa,
+                ...$this->saleLocation($data),
+                'foto' => $fotoPath,
+                'stok' => $request->input('stok', 0),
+                'kategori' => $request->input('kategori', 'tawar'),
+                'tipe_penjualan' => $request->input('tipe_penjualan', 'eceran'),
+            ]);
+            InboxNotifications::publication($pasar);
 
-                \App\Models\Notification::create([
-            'user_id' => null,
-            'title' => '📢 Info Pasar AQUARA Terbaru!',
-            'message' => "Ada {$pasar->nama_ikan} nih! Harga Rp " . number_format($pasar->harga, 0, ',', '.') . ". Yuk cek!",
-            'type' => 'pasar',
-            'reference_id' => $pasar->id
-        ]);
-
-        // PELATUK FIREBASE: TEMBAKKAN NOTIFIKASI KE SEMUA HP!
-        try {
-            $firebase = (new \Kreait\Firebase\Factory)
-                ->withServiceAccount(storage_path('app/firebase-auth.json'));
-            
-            $messaging = $firebase->createMessaging();
-            $hargaFormat = number_format($pasar->harga, 0, ',', '.');
-
-            $message = \Kreait\Firebase\Messaging\CloudMessage::new()
-                ->withNotification(\Kreait\Firebase\Messaging\Notification::create(
-                    '📢 Info Pasar AQUARA Terbaru!',
-                    "Ada {$pasar->nama_ikan} nih! Harga Rp {$hargaFormat}. Yuk cek sekarang di aplikasi!"
-                ))
-                ->withData(['type' => 'pasar'])->toTopic('info_pasar');
-
-            $messaging->send($message);
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('FCM Error: ' . $e->getMessage());
-        }
+            return $pasar;
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Jualan berhasil ditambahkan',
-            'data' => $pasar
+            'data' => new ProfileProductResource($pasar),
         ], 201);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        $pasar = \App\Models\Pasar::find($id);
+        return DB::transaction(fn () => $this->deleteActivePost($request, $id));
+    }
+
+    private function deleteActivePost(Request $request, $id)
+    {
+        $pasar = Pasar::lockForUpdate()->find($id);
         
         if (!$pasar) {
             return response()->json(['message' => 'Data tidak ditemukan'], 404);
         }
 
         if ($pasar->foto) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($pasar->foto);
+            abort_unless((int) $pasar->user_id === (int) $request->user()->id, 403);
+            $this->deleteFotoFromCloudinary($pasar->foto);
         }
 
-        \App\Models\Notification::where('type', 'pasar')->where('reference_id', $id)->delete();
-
+        abort_unless((int) $pasar->user_id === (int) $request->user()->id, 403);
         $pasar->delete();
 
         return response()->json(['message' => 'Data jualan berhasil dihapus'], 200);
@@ -102,40 +119,69 @@ class PasarController extends Controller
 
     public function update(Request $request, $id)
     {
-        $pasar = \App\Models\Pasar::find($id);
+        return DB::transaction(fn () => $this->updateActivePost($request, $id));
+    }
+
+    private function updateActivePost(Request $request, $id)
+    {
+        $pasar = Pasar::lockForUpdate()->find($id);
+        if ($pasar) {
+            abort_unless((int) $pasar->user_id === (int) $request->user()->id, 403);
+        }
         
         if (!$pasar) {
             return response()->json(['success' => false, 'message' => 'Data tidak ditemukan'], 404);
         }
 
-        $request->validate([
-            'nama_ikan' => 'required',
-            'harga' => 'required|numeric',
-            'deskripsi' => 'required',
-            'nomor_wa' => 'required',
-            'lokasi' => 'required',
+        $data = $request->validate([
+            'nama_ikan' => 'required|string|max:255',
+            'harga' => 'required|numeric|min:0|max:999999999',
+            'deskripsi' => 'required|string|max:2000',
+            'nomor_wa' => 'required|string|max:20',
+            ...$this->locationRules(),
+            'stok' => 'nullable|integer|min:0|max:999999999',
+            'kategori' => ['nullable', 'string', Rule::in(array_keys(Pasar::KATEGORI_OPTIONS))],
+            'tipe_penjualan' => ['nullable', 'string', Rule::in(array_keys(Pasar::TIPE_PENJUALAN_OPTIONS))],
             'foto' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
         ]);
 
         if ($request->hasFile('foto')) {
             if ($pasar->foto) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($pasar->foto);
+                $this->deleteFotoFromCloudinary($pasar->foto);
             }
-            $pasar->foto = $request->file('foto')->store('pasar-fotos', 'public');
+            $pasar->foto = $this->uploadFotoToCloudinary($request->file('foto'), 'samudera/pasar-fotos');
         }
 
         $pasar->nama_ikan = $request->nama_ikan;
         $pasar->harga = $request->harga;
         $pasar->deskripsi = $request->deskripsi;
         $pasar->nomor_wa = $request->nomor_wa;
-        $pasar->lokasi = $request->lokasi;
-        
+        $location = $this->saleLocation($data);
+        if (!isset($location['latitude']) && $pasar->latitude !== null && $pasar->lokasi !== $location['lokasi']) {
+            // An older APK changed the text: the previous pin no longer describes this location.
+            $location += ['latitude' => null, 'longitude' => null];
+        }
+        $pasar->fill($location);
+
+        if ($request->filled('stok')) {
+            $pasar->stok = $request->stok;
+        }
+        if ($request->filled('kategori')) {
+            $pasar->kategori = $request->kategori;
+        }
+        if ($request->filled('tipe_penjualan')) {
+            if ($pasar->tipe_penjualan !== $request->tipe_penjualan) {
+                $pasar->satuan_jual = null;
+            }
+            $pasar->tipe_penjualan = $request->tipe_penjualan;
+        }
+
         $pasar->save();
 
         return response()->json([
             'success' => true,
             'message' => 'Jualan berhasil diperbarui',
-            'data' => $pasar
+            'data' => new ProfileProductResource($pasar),
         ], 200);
     }
 }

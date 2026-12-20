@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class StockResource extends Resource
 {
+    // Retire the admin UI and its routes without affecting the legacy Stocks API.
+    protected static bool $isDiscovered = false;
+
     protected static ?string $model = Stock::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';

@@ -1,0 +1,88 @@
+/* Shared Filament panel overrides; use native components and color tokens. */
+.fi-body {
+    --sam-text: #10243a;
+    --sam-muted: #475569;
+    --sam-line: #dbe5ed;
+    --sam-active: #e0f2fe;
+    --sam-accent: #075985;
+    --sam-logo-height: 48px;
+    background: #f3f7fa;
+    color: var(--sam-text);
+}
+.dark .fi-body {
+    --sam-text: #e5eef8;
+    --sam-muted: #aebed1;
+    --sam-line: #26374a;
+    --sam-active: #113247;
+    --sam-accent: #7dd3fc;
+    background: #101925;
+    color: var(--sam-text);
+}
+.fi-sidebar-header, .fi-topbar nav { min-height: 4rem; border-bottom: 1px solid var(--sam-line); }
+.fi-logo { width: auto; max-width: none; object-fit: contain; flex: none; }
+.samudera-collapsed-brand { flex: none; order: 1; border-radius: .35rem; }
+.fi-topbar nav :is(.fi-topbar-open-sidebar-btn, .fi-topbar-close-sidebar-btn) { order: 0; }
+.fi-topbar nav > .ms-auto { order: 2; }
+.fi-simple-header { --sam-logo-height: 92px; }
+.fi-simple-header .fi-logo { margin-bottom: .85rem; }
+.fi-simple-main { margin-block: clamp(1rem, 4vh, 2.5rem); padding-block: clamp(1.5rem, 4vh, 2.5rem); }
+.fi-simple-header-heading { text-wrap: balance; }
+.fi-sidebar-group-label { font-size: .7rem; letter-spacing: .075em; color: var(--sam-muted); }
+.fi-sidebar-item-button { min-height: 2.65rem; border-radius: .45rem; }
+.fi-sidebar-item.fi-active .fi-sidebar-item-button { background: var(--sam-active); box-shadow: inset 3px 0 var(--sam-accent); }
+.fi-sidebar-item.fi-active .fi-sidebar-item-label, .fi-sidebar-item.fi-active .fi-sidebar-item-icon { color: var(--sam-accent); font-weight: 650; }
+.fi-header-heading { letter-spacing: -.035em; }
+.fi-section, .fi-ta-ctn, .fi-wi-stats-overview-stat, .fi-modal-window { border-radius: .7rem; }
+.fi-ta-header-cell { font-weight: 650; }
+.fi-body :is(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--sam-accent); outline-offset: 2px; }
+.samudera-welcome, .samudera-report-heading, .samudera-actions { display: flex; gap: .85rem; align-items: center; flex-wrap: wrap; }
+.samudera-welcome img, .samudera-report-heading img { flex: none; height: auto; }
+.samudera-report-heading { border-bottom: 1px solid var(--sam-line); padding-bottom: .8rem; }
+.samudera-filter-form { display: grid; gap: 1.15rem; }
+.samudera-actions { gap: .65rem; }
+.samudera-actions .fi-btn { min-height: 2.65rem; }
+.samudera-welcome h2, .samudera-report-heading h2 { font-weight: 700; font-size: clamp(1.1rem, 2vw, 1.55rem); overflow-wrap: anywhere; }
+.samudera-eyebrow { font-size: .78rem; font-weight: 700; letter-spacing: .055em; color: var(--sam-accent); }
+.samudera-muted, .samudera-report-heading p { font-size: .875rem; color: var(--sam-muted); }
+.samudera-grid { display: grid; gap: clamp(.8rem, 2vw, 1.25rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); margin-top: 1rem; }
+.samudera-metric { font-size: 1.7rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.samudera-metric small { font-size: .85rem; font-weight: 600; color: var(--sam-muted); }
+.samudera-table { width: 100%; margin-top: 1rem; font-size: .85rem; }
+.samudera-table :is(th, td) { text-align: left; padding: .55rem 0; border-bottom: 1px solid var(--sam-line); }
+.samudera-table :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.samudera-table tbody th { font-weight: 500; }
+.samudera-table meter { display: block; width: min(85%, 12rem); height: .55rem; margin-top: .25rem; }
+.samudera-table meter::-webkit-meter-optimum-value { background: var(--sam-accent); }
+.samudera-table meter::-moz-meter-bar { background: var(--sam-accent); }
+.samudera-empty { display: flex; align-items: center; gap: .5rem; margin-top: .9rem; padding: .55rem .65rem; color: var(--sam-muted); border: 1px solid var(--sam-line); border-radius: .35rem; font-size: .875rem; }
+.samudera-empty svg { width: 1rem; height: 1rem; flex: none; color: var(--sam-accent); }
+.samudera-queue-item { margin: .65rem 0; padding: .6rem; background: var(--sam-active); border-radius: .35rem; }
+.samudera-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem; }
+.samudera-weather-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.samudera-info-card { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; gap: .55rem; border: 1px solid var(--sam-line); border-radius: .55rem; padding: clamp(.85rem, 2vw, 1.15rem); font-size: .875rem; overflow-wrap: anywhere; }
+.samudera-info-card h3 { color: var(--sam-accent); font-size: 1.08rem; font-weight: 700; line-height: 1.35; }
+.samudera-info-accent { color: var(--sam-accent); font-weight: 600; }
+.samudera-info-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: auto; padding-top: .45rem; }
+.samudera-info-actions .fi-btn { min-height: 2.75rem; }
+.samudera-latest-records { min-width: 0; }
+.samudera-latest-records .fi-ta-table { table-layout: fixed; }
+.samudera-latest-records :is(.fi-ta-header-cell, .fi-ta-cell .fi-ta-text) { padding-inline: clamp(.45rem, 1vw, .85rem); }
+.samudera-latest-records .fi-ta-cell .fi-ta-text { padding-block: .55rem; }
+.samudera-latest-records :is(.fi-ta-header-cell, .fi-ta-text-item-label, .fi-ta-text p) { white-space: normal; overflow-wrap: anywhere; }
+.samudera-latest-records-actions { display: flex; justify-content: flex-end; margin-top: .65rem; }
+.samudera-latest-records-actions .fi-btn { min-height: 2.75rem; }
+.samudera-weather-metrics { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .45rem .8rem; padding-block: .55rem; border-block: 1px solid var(--sam-line); }
+.samudera-weather-metrics dt { color: var(--sam-muted); }
+.samudera-weather-metrics dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+    .samudera-actions .fi-btn { flex: 1 0 auto; }
+    .samudera-actions .fi-btn[type="submit"] { flex-basis: 100%; }
+}
+@media print {
+    body:has(.samudera-report) :is(.fi-sidebar, .fi-topbar, .fi-header, .samudera-no-print) { display: none !important; }
+    body:has(.samudera-report) :is(.fi-main, .fi-main-ctn) { width: 100% !important; padding: 0 !important; }
+    .samudera-report, .samudera-report * { color: #111 !important; background: white !important; box-shadow: none !important; }
+    .samudera-report .samudera-grid { grid-template-columns: 1fr 1fr; }
+    .samudera-report :is(.fi-section, tr) { break-inside: avoid; }
+    .samudera-report meter { display: none; }
+}

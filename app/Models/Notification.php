@@ -9,13 +9,18 @@ class Notification extends Model
 {
     use HasFactory;
 
+    protected $hidden = ['event_key'];
+
+    protected $casts = ['is_read' => 'boolean', 'reference_id' => 'integer'];
+
     protected $fillable = [
         'user_id',
         'title',
         'message',
         'type',
         'reference_id',
-        'is_read'
+        'is_read',
+        'event_key',
     ];
 
     public function user()

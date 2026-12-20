@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Models\Pasar;
+use App\Support\PostModeration;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class PasarPolicy
@@ -15,7 +16,7 @@ class PasarPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_pasar');
+        return $this->viewModerationHistory($user) || $user->can('view_any_pasar');
     }
 
     /**
@@ -23,7 +24,19 @@ class PasarPolicy
      */
     public function view(User $user, Pasar $pasar): bool
     {
-        return $user->can('view_pasar');
+        return $pasar->moderated_at !== null
+            ? $this->viewModerationHistory($user)
+            : ($this->viewModerationHistory($user) || $user->can('view_pasar'));
+    }
+
+    public function moderate(User $user, Pasar $pasar): bool
+    {
+        return $this->viewModerationHistory($user);
+    }
+
+    public function viewModerationHistory(User $user): bool
+    {
+        return $user->hasAnyRole(PostModeration::ROLES);
     }
 
     /**
