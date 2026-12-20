@@ -29,7 +29,8 @@ class PreOrder extends Model
 
     public function pasar(): BelongsTo
     {
-        return $this->belongsTo(Pasar::class);
+        // Existing orders keep their product name and seller even after moderation.
+        return $this->belongsTo(Pasar::class)->withoutGlobalScope(Pasar::ACTIVE_POSTS_SCOPE);
     }
 
     public function scopeForParticipant(Builder $query, User $user): Builder
@@ -38,5 +39,11 @@ class PreOrder extends Model
             $query->where('user_id', $user->id)
                 ->orWhereHas('pasar', fn (Builder $pasar) => $pasar->where('user_id', $user->id));
         });
+    }
+
+    public function scopeForSeller(Builder $query, User $user): Builder
+    {
+        return $query->where('user_id', '!=', $user->id)
+            ->whereHas('pasar', fn (Builder $pasar) => $pasar->where('user_id', $user->id));
     }
 }

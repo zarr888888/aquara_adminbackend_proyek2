@@ -4,10 +4,9 @@ namespace App\Filament\Widgets;
 
 use App\Support\ExternalInfo;
 use App\Traits\AuthorizesExternalInfoWidget;
-use Filament\Widgets\StatsOverviewWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
+use Filament\Widgets\Widget;
 
-class InfoKkpWidget extends StatsOverviewWidget
+class InfoKkpWidget extends Widget
 {
     use AuthorizesExternalInfoWidget;
 
@@ -15,17 +14,13 @@ class InfoKkpWidget extends StatsOverviewWidget
 
     protected static bool $isLazy = false;
 
-    protected static ?string $pollingInterval = null;
+    protected static string $view = 'filament.widgets.info-kkp';
+    protected int|string|array $columnSpan = 'full';
 
-    protected ?string $heading = 'Info KKP';
-
-    protected ?string $description = ExternalInfo::NOTICE;
-
-    protected function getStats(): array
+    protected function getViewData(): array
     {
         abort_unless(static::canView(), 403);
 
-        return array_map(fn (array $item) => Stat::make('Informasi KKP', $item['judul'])
-            ->description($item['ringkasan']), app(ExternalInfo::class)->get('kkp')['data']['items']);
+        return ['items' => app(ExternalInfo::class)->get('kkp')['data']['items']];
     }
 }

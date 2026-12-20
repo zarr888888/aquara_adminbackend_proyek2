@@ -51,6 +51,13 @@ class ExternalInfo
                 'penerbit' => 'Kementerian Kelautan dan Perikanan',
                 'source_url' => 'https://portal-informasi.kkp.go.id/pdpi/',
                 'published_at' => null,
+            ], [
+                'id' => 'kkp-pkprl',
+                'judul' => 'Perizinan PKPRL',
+                'ringkasan' => 'Persetujuan Kesesuaian Kegiatan Pemanfaatan Ruang Laut. Lihat informasi dan alur layanan resmi dari KKP.',
+                'penerbit' => 'Kementerian Kelautan dan Perikanan',
+                'source_url' => 'https://e-sea.kkp.go.id/perizinan',
+                'published_at' => null,
             ]],
             'tpi' => array_map(static fn ($row) => [
                 'id' => $row[0], 'nama' => $row[1], 'desa' => $row[2], 'kecamatan' => $row[3],

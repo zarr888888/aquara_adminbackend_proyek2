@@ -3,17 +3,9 @@
 namespace App\Filament\Resources\AiConsultationResource\Pages;
 
 use App\Filament\Resources\AiConsultationResource;
-use Filament\Actions;
-use Filament\Resources\Pages\EditRecord;
+use Filament\Resources\Pages\Page;
 
-class EditAiConsultation extends EditRecord
+class EditAiConsultation extends Page
 {
     protected static string $resource = AiConsultationResource::class;
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            Actions\DeleteAction::make(),
-        ];
-    }
 }

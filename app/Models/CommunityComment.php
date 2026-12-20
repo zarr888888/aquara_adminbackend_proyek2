@@ -24,6 +24,11 @@ class CommunityComment extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function post(): BelongsTo
+    {
+        return $this->belongsTo(CommunityPost::class, 'community_post_id');
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');

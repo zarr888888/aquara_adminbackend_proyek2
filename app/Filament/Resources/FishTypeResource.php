@@ -17,7 +17,11 @@ class FishTypeResource extends Resource
 {
     protected static ?string $model = FishType::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationIcon = 'heroicon-o-book-open';
+    protected static ?string $modelLabel = 'Jenis Ikan';
+    protected static ?string $pluralModelLabel = 'Jenis Ikan';
+    protected static ?string $navigationGroup = 'LAYANAN & OPERASIONAL';
+    protected static ?int $navigationSort = 2;
 
     public static function form(Form $form): Form
 {
@@ -49,7 +53,7 @@ class FishTypeResource extends Resource
                         ->label('Kepadatan Tebar (ekor/m2)')
                         ->numeric(),
                     Forms\Components\TextInput::make('survival_rate')
-                        ->label('Survival Rate (%)')
+                        ->label('Tingkat Kelangsungan Hidup (%)')
                         ->numeric()
                         ->default(90),
                     Forms\Components\TextInput::make('market_price_per_kg')
@@ -76,32 +80,32 @@ class FishTypeResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')
+                Tables\Columns\TextColumn::make('name')->label('Nama jenis ikan')
                     ->searchable(),
-                Tables\Columns\ImageColumn::make('image'),
-                Tables\Columns\TextColumn::make('fcr_ratio')
+                Tables\Columns\ImageColumn::make('image')->label('Foto'),
+                Tables\Columns\TextColumn::make('fcr_ratio')->label('Rasio konversi pakan')
                     ->numeric()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('harvest_duration_days')
+                Tables\Columns\TextColumn::make('harvest_duration_days')->label('Lama panen (hari)')
                     ->numeric()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('standard_density_per_m2')
+                Tables\Columns\TextColumn::make('standard_density_per_m2')->label('Kepadatan tebar (ekor/m²)')
                     ->numeric()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('survival_rate')
+                Tables\Columns\TextColumn::make('survival_rate')->label('Kelangsungan hidup (%)')
                     ->numeric()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('market_price_per_kg')
+                Tables\Columns\TextColumn::make('market_price_per_kg')->label('Harga jual (Rp/kg)')
                     ->numeric()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('feed_price_per_kg')
+                Tables\Columns\TextColumn::make('feed_price_per_kg')->label('Harga pakan (Rp/kg)')
                     ->numeric()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('created_at')
+                Tables\Columns\TextColumn::make('created_at')->label('Dibuat')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('updated_at')
+                Tables\Columns\TextColumn::make('updated_at')->label('Diperbarui')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -114,7 +118,7 @@ class FishTypeResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()->databaseTransaction(),
                 ]),
             ]);
     }

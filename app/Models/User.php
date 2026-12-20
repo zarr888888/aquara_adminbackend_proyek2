@@ -21,13 +21,15 @@ class User extends Authenticatable implements FilamentUser
 {
     use HasApiTokens, HasFactory, Notifiable, HasRoles, LogsActivity;
 
+    public const ADMIN_PANEL_ROLES = ['Admin Dinas', 'super_admin'];
+
     /**
      * Activity Log configuration
      */
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logAll()
+            ->logOnly(['id', 'email_verified_at', 'otp_email_verified_at', 'phone_verified_at'])
             ->logOnlyDirty();
     }
 
@@ -52,6 +54,8 @@ class User extends Authenticatable implements FilamentUser
         'remember_token',
         'otp',
         'otp_expired_at',
+        'otp_email_verified_at',
+        'phone_verified_at',
     ];
 
     /**
@@ -61,6 +65,8 @@ class User extends Authenticatable implements FilamentUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'otp_email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -70,6 +76,18 @@ class User extends Authenticatable implements FilamentUser
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->hasAnyRole(['Admin Dinas', 'super_admin']);
+        return $this->hasAnyRole(self::ADMIN_PANEL_ROLES);
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (User $user): void {
+            // Unverified edits (including Filament) must not transfer contact proof.
+            foreach (['email' => 'otp_email_verified_at', 'phone' => 'phone_verified_at'] as $contact => $proof) {
+                if ($user->isDirty($contact) && ! $user->isDirty($proof)) {
+                    $user->{$proof} = null;
+                }
+            }
+        });
     }
 }

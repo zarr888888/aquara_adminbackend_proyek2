@@ -17,6 +17,9 @@ use Illuminate\Validation\Rule;
 
 class PreOrderResource extends Resource
 {
+    // Retire only the admin surface; participant orders remain in the user API.
+    protected static bool $isDiscovered = false;
+
     protected static ?string $model = PreOrder::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-shopping-cart';
@@ -71,16 +74,28 @@ class PreOrderResource extends Resource
                         'status_bayar' => ['required', Rule::in(array_keys(PreOrder::STATUS_OPTIONS))],
                     ])->validate();
 
-                    // Explicit assignment only after authorization; the model remains guarded.
-                    $record->status_bayar = $validated['status_bayar'];
-                    $record->save();
+                    return \Illuminate\Support\Facades\DB::transaction(function () use ($record, $validated): PreOrder {
+                        $order = PreOrder::query()->lockForUpdate()->findOrFail($record->id);
+                        $status = $validated['status_bayar'];
+                        if ($order->status_bayar !== $status) {
+                            $order->status_bayar = $status;
+                            $order->save();
+                            \App\Support\InboxNotifications::order($order, $order->user_id,
+                                'admin-payment:'.\Illuminate\Support\Str::uuid(), "Status pembayaran diubah menjadi {$status}.");
+                        }
 
-                    return $record;
+                        return $order;
+                    });
                 }),
         ]);
     }
 
     public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function canAccess(): bool
     {
         return false;
     }

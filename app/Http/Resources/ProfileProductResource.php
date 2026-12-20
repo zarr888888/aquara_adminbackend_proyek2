@@ -19,6 +19,9 @@ class ProfileProductResource extends JsonResource
             'foto' => $this->foto,
             'nomor_wa' => $this->nomor_wa,
             'lokasi' => $this->lokasi,
+            'sale_point' => $this->latitude !== null && $this->longitude !== null
+                ? ['lat' => $this->latitude, 'lng' => $this->longitude]
+                : null,
             'stok' => $this->stok,
             'kategori' => $this->kategori,
             'tipe_penjualan' => $this->tipe_penjualan,

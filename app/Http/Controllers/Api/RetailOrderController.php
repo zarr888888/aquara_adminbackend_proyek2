@@ -3,13 +3,18 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\MarketOrderResource;
 use App\Models\Pasar;
 use App\Models\RetailOrder;
+use App\Support\InboxNotifications;
+use App\Support\MarketPayment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class RetailOrderController extends Controller
 {
+    private const BUYER_RELATION = 'buyer:id,name,phone';
+
     private function fields(Request $request, array $rules): array
     {
         abort_if(array_diff(array_keys($request->all()), array_keys($rules)) !== [], 422, 'Parameter tidak dikenal.');
@@ -46,22 +51,49 @@ class RetailOrderController extends Controller
             $order = new RetailOrder();
             $order->forceFill(['buyer_id'=>$request->user()->id,'seller_id'=>$p->user_id,'pasar_id'=>$p->id,'nama_ikan'=>$p->nama_ikan,
                 'satuan_jual'=>$p->satuan_jual,'harga_satuan'=>$p->harga,'jumlah'=>$data['jumlah'],'total_harga'=>$total])->save();
-            return response()->json(['success'=>true,'data'=>$order->refresh()],201);
+            InboxNotifications::order($order, $p->user_id, 'placed', "Pesanan baru untuk {$p->nama_ikan}.");
+            return response()->json(['success' => true, 'data' => new MarketOrderResource($order->refresh())], 201);
         });
     }
 
     public function index(Request $request)
     {
         $request->validate(['page'=>'sometimes|integer|between:1,1000000']);
-        $id = $request->user()->id;
-        return response()->json(['success'=>true,'data'=>RetailOrder::where('buyer_id',$id)->orWhere('seller_id',$id)->orderByDesc('id')->paginate(20)]);
+        $orders = RetailOrder::forParticipant($request->user())->with(self::BUYER_RELATION)
+            ->orderByDesc('id')->paginate(20)
+            ->through(fn (RetailOrder $order) => MarketOrderResource::make($order)->resolve($request));
+
+        return response()->json(['success' => true, 'data' => $orders])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function show(Request $request, int $id)
+    {
+        return $this->orderResponse(RetailOrder::forParticipant($request->user())->findOrFail($id));
     }
 
     public function confirm(Request $request, int $id)
     {
         $this->fields($request, []);
-        $query = RetailOrder::where('seller_id',$request->user()->id)->whereKey($id);
-        (clone $query)->whereNull('confirmed_at')->update(['confirmed_at'=>now()]);
-        return response()->json(['success'=>true,'data'=>$query->firstOrFail()]);
+        $query = RetailOrder::forSeller($request->user())->whereKey($id);
+        return $this->orderResponse(InboxNotifications::confirmOrder($query));
+    }
+
+    public function markPaid(Request $request, int $id)
+    {
+        $this->fields($request, []);
+
+        return $this->orderResponse(MarketPayment::markPaid(
+            RetailOrder::forSeller($request->user())->whereKey($id),
+        ));
+    }
+
+    private function orderResponse(RetailOrder $order)
+    {
+        return response()->json([
+            'success' => true,
+            'data' => MarketOrderResource::make($order->load([
+                self::BUYER_RELATION, 'seller:id,name,phone', 'pasar:id,user_id,nomor_wa',
+            ]))->withReceiptDetails(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 }

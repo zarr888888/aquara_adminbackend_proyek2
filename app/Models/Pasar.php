@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPostModeration;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Pasar extends Model
 {
-    use HasFactory;
+    use HasFactory, HasPostModeration;
 
     protected $fillable = [
         'user_id',
@@ -18,6 +19,8 @@ class Pasar extends Model
         'foto',
         'nomor_wa',
         'lokasi',
+        'latitude',
+        'longitude',
         'stok',
         'kategori',
         'tipe_penjualan',
@@ -46,6 +49,8 @@ class Pasar extends Model
         return [
             'harga' => 'integer',
             'stok' => 'integer',
+            'latitude' => 'float',
+            'longitude' => 'float',
         ];
     }
 

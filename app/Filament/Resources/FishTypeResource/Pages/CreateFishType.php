@@ -9,4 +9,5 @@ use Filament\Resources\Pages\CreateRecord;
 class CreateFishType extends CreateRecord
 {
     protected static string $resource = FishTypeResource::class;
+    protected ?bool $hasDatabaseTransactions = true;
 }

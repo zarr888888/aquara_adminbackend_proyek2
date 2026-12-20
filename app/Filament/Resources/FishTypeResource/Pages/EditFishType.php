@@ -9,11 +9,12 @@ use Filament\Resources\Pages\EditRecord;
 class EditFishType extends EditRecord
 {
     protected static string $resource = FishTypeResource::class;
+    protected ?bool $hasDatabaseTransactions = true;
 
     protected function getHeaderActions(): array
     {
         return [
-            Actions\DeleteAction::make(),
+            Actions\DeleteAction::make()->databaseTransaction(),
         ];
     }
 }

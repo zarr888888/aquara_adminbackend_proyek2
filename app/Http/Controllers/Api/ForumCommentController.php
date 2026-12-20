@@ -14,9 +14,10 @@ class ForumCommentController extends Controller
 {
     public static function presentation($query, Request $request)
     {
+        $userId = $request->routeIs('visitor.*') ? null : $request->user()->id;
         return $query->with('user:id,name,foto_profil')
             ->withCount(['likes', 'replies'])
-            ->withExists(['likes as is_liked_by_me' => fn ($likes) => $likes->where('user_id', $request->user()->id)]);
+            ->when($userId !== null, fn ($query) => $query->withExists(['likes as is_liked_by_me' => fn ($likes) => $likes->where('user_id', $userId)]));
     }
 
     public function index(Request $request, $id)
@@ -28,7 +29,7 @@ class ForumCommentController extends Controller
 
     public function replies(Request $request, $id)
     {
-        $parent = CommunityComment::find($id);
+        $parent = CommunityComment::whereHas('post')->find($id);
         abort_unless($parent, 404);
 
         return $this->listing($request, $parent->replies());
@@ -52,6 +53,7 @@ class ForumCommentController extends Controller
         ]);
         // Legacy identity fields are ignored, never mass-assigned.
         $comment = DB::transaction(function () use ($request, $id, $data) {
+            abort_unless(CommunityPost::whereKey($id)->lockForUpdate()->first(), 404);
             if (isset($data['parent_id'])) {
                 // Serialize creation with parent deletion so no orphan reply is inserted.
                 abort_unless(CommunityComment::whereKey($data['parent_id'])->lockForUpdate()->first(), 404);
@@ -71,7 +73,7 @@ class ForumCommentController extends Controller
 
     public function update(Request $request, $id)
     {
-        $comment = CommunityComment::find($id);
+        $comment = CommunityComment::whereHas('post')->find($id);
         abort_unless($comment, 404);
         abort_unless((int) $comment->user_id === (int) $request->user()->id, 403);
         $data = $request->validate([
@@ -97,7 +99,7 @@ class ForumCommentController extends Controller
     private function setLike(Request $request, $id, bool $liked)
     {
         return DB::transaction(function () use ($request, $id, $liked) {
-            $comment = CommunityComment::whereKey($id)->lockForUpdate()->first();
+            $comment = CommunityComment::whereHas('post')->whereKey($id)->lockForUpdate()->first();
             abort_unless($comment, 404);
             if ($liked) {
                 $comment->likes()->firstOrCreate(['user_id' => $request->user()->id]);

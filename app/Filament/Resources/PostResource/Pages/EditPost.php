@@ -9,11 +9,19 @@ use Filament\Resources\Pages\EditRecord;
 class EditPost extends EditRecord
 {
     protected static string $resource = PostResource::class;
+    protected ?bool $hasDatabaseTransactions = true;
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        unset($data['author']);
+
+        return $data;
+    }
 
     protected function getHeaderActions(): array
     {
         return [
-            Actions\DeleteAction::make(),
+            Actions\DeleteAction::make()->databaseTransaction(),
         ];
     }
 }

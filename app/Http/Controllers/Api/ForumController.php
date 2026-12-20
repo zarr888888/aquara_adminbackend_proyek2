@@ -8,8 +8,11 @@ use App\Models\CommunityPost;
 use App\Models\CommunityComment;
 use App\Models\PostLike;
 use App\Support\CloudinaryUrl;
+use App\Support\InboxNotifications;
 use App\Traits\UploadsToCloudinary;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class ForumController extends Controller
@@ -18,14 +21,15 @@ class ForumController extends Controller
 
     public function index(Request $request)
     {
-        $currentUserId = $request->user()->id;
+        $currentUserId = $request->routeIs('visitor.*') ? null : $request->user()->id;
+        abort_if($currentUserId === null && $request->boolean('mine'), 401);
 
         $request->validate(['page' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|min:1|max:50']);
         $posts = CommunityPost::with(['user:id,name,foto_profil', 'comments' => fn ($query) => ForumCommentController::presentation($query, $request)->whereNull('parent_id')->limit(3)])
             ->when($request->boolean('mine'), fn ($query) => $query->where('user_id', $currentUserId))
             ->withCount(['likes', 'comments'])
             ->withCount(['comments as root_comments_count' => fn ($query) => $query->whereNull('parent_id')])
-            ->withExists(['likes as is_liked_by_me' => fn ($query) => $query->where('user_id', $currentUserId)])
+            ->when($currentUserId !== null, fn ($query) => $query->withExists(['likes as is_liked_by_me' => fn ($likes) => $likes->where('user_id', $currentUserId)]))
             ->latest()->orderByDesc('id')
             ->paginate((int) $request->input('per_page', 20));
 
@@ -46,77 +50,80 @@ class ForumController extends Controller
             ? $this->uploadFotoToCloudinary($request->file('image'), 'samudera/forum-images')
             : null;
         
-        $post = CommunityPost::create([
-            'user_id' => $request->user()->id,
-            'author_name' => $request->user()->name,
-            'content' => $request->content, 
-            'image' => $imagePath
-        ]);
-
-                \App\Models\Notification::create([
-            'user_id' => null,
-            'title' => '💬 Diskusi Baru di Forum SAMUDERA',
-            'message' => "{$request->author_name} bertanya: \"" . \Illuminate\Support\Str::limit($request->content, 40) . "\"",
-            'type' => 'forum',
-            'reference_id' => $post->id
-
-        ]);
-
-        // PELATUK FIREBASE: ADA POSTINGAN FORUM BARU!
-        try {
-            $firebase = (new \Kreait\Firebase\Factory)->withServiceAccount(storage_path('app/firebase-auth.json'));
-            $messaging = $firebase->createMessaging();
-            
-            $pesanSingkat = \Illuminate\Support\Str::limit($request->content, 40);
-
-            $message = \Kreait\Firebase\Messaging\CloudMessage::new()
-                ->withNotification(\Kreait\Firebase\Messaging\Notification::create(
-                    '💬 Diskusi Baru di Forum SAMUDERA',
-                    "{$request->author_name} bertanya: \"{$pesanSingkat}\". Yuk bantu jawab!"
-                ))
-                ->withData(['type' => 'forum'])->toTopic('all_users');
-
-            $messaging->send($message);
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('FCM Error Forum: ' . $e->getMessage());
-        }
+        DB::transaction(function () use ($request, $imagePath) {
+            $post = CommunityPost::create([
+                'user_id' => $request->user()->id,
+                'author_name' => $request->user()->name,
+                'content' => $request->content,
+                'image' => $imagePath,
+            ]);
+            InboxNotifications::publication($post);
+        });
 
         return response()->json(['success' => true]);
     }
 
     public function updatePost(Request $request, $id)
     {
-        $post = CommunityPost::find($id);
+        return DB::transaction(fn () => $this->updateActivePost($request, $id));
+    }
+
+    private function updateActivePost(Request $request, $id)
+    {
+        $post = CommunityPost::lockForUpdate()->find($id);
         if (!$post) return response()->json(['success' => false, 'message' => 'Not found'], 404);
         abort_unless((int) $post->user_id === (int) $request->user()->id, 403);
 
         $request->validate(['content' => 'required', 'image' => 'nullable|image|max:10240']);
         
-        $dataToUpdate = ['content' => $request->content];
-
+        $changes = ['content' => $request->content];
+        $oldImage = $post->image;
         if ($request->hasFile('image')) {
-            if ($post->image) {
-                if (CloudinaryUrl::isCloudinaryUrl($post->image)) {
-                    $this->deleteFotoFromCloudinary($post->image);
-                } else {
-                    // Foto lama (sebelum Fase 1) masih tersimpan di disk `public`.
-                    Storage::disk('public')->delete($post->image);
-                }
-            }
-            $dataToUpdate['image'] = $this->uploadFotoToCloudinary($request->file('image'), 'samudera/forum-images');
+            $newImage = $this->uploadFotoToCloudinary($request->file('image'), 'samudera/forum-images');
+            abort_unless(CloudinaryUrl::isCloudinaryUrl($newImage) && CloudinaryUrl::extractPath($newImage) !== null,
+                503, 'Foto Forum tidak dapat diunggah. Silakan coba kembali.');
+            $changes['image'] = $newImage;
         }
 
-        $post->update($dataToUpdate);
+        abort_unless($post->update($changes), 500);
+        if ($oldImage && isset($newImage) && $oldImage !== $newImage) {
+            DB::afterCommit(fn () => $this->removeReplacedImage($oldImage, $newImage));
+        }
+
         return response()->json(['success' => true]);
+    }
+
+    private function removeReplacedImage(string $oldImage, string $newImage): void
+    {
+        if (CloudinaryUrl::isCloudinaryUrl($oldImage)) {
+            // Different versioned URLs can identify the same stored asset.
+            if (CloudinaryUrl::extractPath($oldImage) !== CloudinaryUrl::extractPath($newImage)) {
+                $this->deleteFotoFromCloudinary($oldImage);
+            }
+
+            return;
+        }
+
+        try {
+            if (! Storage::disk('public')->delete($oldImage)) {
+                Log::warning('Replaced legacy Forum photo could not be removed.');
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Replaced legacy Forum photo could not be removed.', ['exception_type' => $exception::class]);
+        }
     }
 
     public function destroy(Request $request, $id)
     {
-        $post = CommunityPost::find($id);
+        return DB::transaction(fn () => $this->deleteActivePost($request, $id));
+    }
+
+    private function deleteActivePost(Request $request, $id)
+    {
+        $post = CommunityPost::lockForUpdate()->find($id);
         
         if ($post) { 
             abort_unless((int) $post->user_id === (int) $request->user()->id, 403);
-            \App\Models\Notification::where('type', 'forum')->where('reference_id', $id)->delete();
             
             $post->delete(); 
             
@@ -152,7 +159,7 @@ class ForumController extends Controller
 
     public function destroyComment(Request $request, $id)
     {
-        $comment = CommunityComment::find($id);
+        $comment = CommunityComment::whereHas('post')->find($id);
         if ($comment) {
             abort_unless((int) $comment->user_id === (int) $request->user()->id, 403);
             $comment->delete();

@@ -14,6 +14,57 @@ class AsistenChatController extends Controller
 {
     public function store(Request $request, AsistenReply $asisten, GombyangResponses $ai): JsonResponse
     {
+        $message = $this->validatedMessage($request);
+        $chat = new AsistenChat;
+        $chat->user()->associate($request->user());
+        $chat->pertanyaan = $message;
+        $provider = config('services.gombyang_provider', 'openai');
+        $key = $this->providerKey($provider);
+        $chat->is_mock = $key === '' && $provider === 'openai' && !app()->environment('production');
+        $answer = $chat->is_mock ? $asisten->reply($message) : ($key === '' ? null : $ai->answer($message, $key));
+        if ($answer === null) {
+            return response()->json(['success' => false, 'message' => 'Gombyang belum dapat menjawab.'], 503)
+                ->header('Cache-Control', 'private, no-store');
+        }
+        $chat->jawaban = $answer;
+        $chat->save();
+
+        return $this->respond('Pesan berhasil diproses', [
+            'id' => $chat->id,
+            'message' => $chat->pertanyaan,
+            'reply' => $chat->jawaban,
+            'is_mock' => $chat->is_mock,
+            'created_at' => $chat->created_at,
+        ], 201);
+    }
+
+    public function askVisitor(Request $request, GombyangResponses $ai): JsonResponse
+    {
+        $message = $this->validatedMessage($request);
+        $key = $this->providerKey(config('services.gombyang_provider', 'openai'));
+        $answer = $key === '' ? null : $ai->answer($message, $key);
+        if ($answer === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Asisten sedang tidak tersedia. Coba lagi nanti.',
+            ], 503)->header('Cache-Control', 'private, no-store');
+        }
+
+        return $this->respond('Pesan berhasil diproses', [
+            'message' => $message,
+            'reply' => $answer,
+            'is_mock' => false,
+            'created_at' => now()->toISOString(),
+        ]);
+    }
+
+    private function providerKey(mixed $provider): string
+    {
+        return in_array($provider, ['groq', 'openai'], true) ? trim((string) config("services.$provider.key")) : '';
+    }
+
+    private function validatedMessage(Request $request): string
+    {
         $data = $request->validate([
             'message' => ['required', 'string', 'max:2000'],
             'user_id' => ['missing'],
@@ -33,27 +84,7 @@ class AsistenChatController extends Controller
             'message' => ['required', 'string', 'max:2000'],
         ])->validate();
 
-        $chat = new AsistenChat;
-        $chat->user()->associate($request->user());
-        $chat->pertanyaan = $message;
-        $provider = config('services.gombyang_provider', 'openai');
-        $key = in_array($provider, ['groq', 'openai'], true) ? trim((string) config("services.$provider.key")) : '';
-        $chat->is_mock = $key === '' && $provider === 'openai' && !app()->environment('production');
-        $answer = $chat->is_mock ? $asisten->reply($message) : ($key === '' ? null : $ai->answer($message, $key));
-        if ($answer === null) {
-            return response()->json(['success' => false, 'message' => 'Gombyang belum dapat menjawab.'], 503)
-                ->header('Cache-Control', 'private, no-store');
-        }
-        $chat->jawaban = $answer;
-        $chat->save();
-
-        return $this->respond('Pesan berhasil diproses', [
-            'id' => $chat->id,
-            'message' => $chat->pertanyaan,
-            'reply' => $chat->jawaban,
-            'is_mock' => $chat->is_mock,
-            'created_at' => $chat->created_at,
-        ], 201);
+        return $message;
     }
 
     public function index(Request $request): JsonResponse

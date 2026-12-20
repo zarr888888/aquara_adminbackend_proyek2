@@ -22,10 +22,11 @@ class ContentDetailController extends Controller
 
     public function forum(Request $request, string $id)
     {
+        $userId = $request->routeIs('visitor.*') ? null : $request->user()->id;
         $item = $this->validId($id) ? CommunityPost::with('user:id,name,foto_profil')
             ->withCount(['likes', 'comments'])
             ->withCount(['comments as root_comments_count' => fn ($query) => $query->whereNull('parent_id')])
-            ->withExists(['likes as is_liked_by_me' => fn ($query) => $query->where('user_id', $request->user()->id)])
+            ->when($userId !== null, fn ($query) => $query->withExists(['likes as is_liked_by_me' => fn ($likes) => $likes->where('user_id', $userId)]))
             ->find($id) : null;
         if ($item) {
             // Keep the existing parser's array contract without fetching any threads.

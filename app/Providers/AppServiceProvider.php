@@ -5,12 +5,10 @@ namespace App\Providers;
 use Spatie\Activitylog\Models\Activity;
 use App\Policies\ActivityPolicy;
 use BezhanSalleh\FilamentExceptions\Models\Exception;
+use Filament\Notifications\Auth\ResetPassword as FilamentResetPassword;
 use App\Policies\ExceptionPolicy;
+use App\Models\PreOrder;
 use Illuminate\Support\Facades\Gate;
-use Filament\Support\Facades\FilamentView;
-use Filament\View\PanelsRenderHook;
-use Illuminate\Support\HtmlString;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -20,7 +18,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Send admin reset mail immediately; production only runs a Fisho worker.
+        $this->app->resolving(FilamentResetPassword::class, static function (FilamentResetPassword $notification): void {
+            $notification->onConnection('sync');
+        });
     }
 
     /**
@@ -28,6 +29,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\Post::observe(\App\Filament\Support\OperationsAudit::class);
+        \App\Models\FishType::observe(\App\Filament\Support\OperationsAudit::class);
+        \App\Models\TpiVerification::observe(\App\Filament\Support\OperationsAudit::class);
+
         \Illuminate\Support\Facades\RateLimiter::for('asisten-chat', function (\Illuminate\Http\Request $request) {
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(\App\Support\AsistenReply::REQUESTS_PER_MINUTE)
                 ->by('asisten-chat:user:'.$request->user()->getAuthIdentifier())
@@ -48,9 +53,21 @@ class AppServiceProvider extends ServiceProvider
                 ], 429, $headers));
         });
 
-        //\Illuminate\Support\Facades\URL::forceScheme('https');
+        // Production TLS terminates at the public router, before Laravel.
+        if ($this->app->isProduction()) {
+            \Illuminate\Support\Facades\URL::forceHttps();
+        }
 
-        Gate::before(function ($user, $ability) {
+        Gate::before(function ($user, $ability, array $arguments) {
+            // Pre-orders always use their participant policy, even for super admins.
+            $subject = $arguments[0] ?? null;
+            if (($subject === Activity::class || $subject instanceof Activity) && ! in_array($ability, ['view', 'viewAny'], true)) {
+                return false;
+            }
+            if ($subject === PreOrder::class || $subject instanceof PreOrder) {
+                return null;
+            }
+
             if ($user->hasRole('super_admin')) {
                 return true;
             }
@@ -61,30 +78,8 @@ class AppServiceProvider extends ServiceProvider
          */
         Gate::policy(Activity::class, ActivityPolicy::class);
         Gate::policy(Exception::class, ExceptionPolicy::class);
+        // The installed exceptions plugin supplies its model with a leading slash.
+        Gate::policy('\\'.Exception::class, ExceptionPolicy::class);
 
-        /**
-         * Hide some menu for non super admin
-         */
-        FilamentView::registerRenderHook(
-            PanelsRenderHook::HEAD_END,
-            function () {
-
-                /** @var \App\Models\User|null $user */
-                $user = Auth::user();
-
-                if ($user && !$user->hasRole('super_admin')) {
-                    return new HtmlString('
-                        <style>
-                            .fi-sidebar-group:has(a[href*="exceptions"]),
-                            .fi-sidebar-group:has(a[href*="backups"]) {
-                                display: none !important;
-                            }
-                        </style>
-                    ');
-                }
-
-                return '';
-            }
-        );
     }
 }

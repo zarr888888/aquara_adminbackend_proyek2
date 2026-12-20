@@ -35,6 +35,15 @@ return [
             'driver' => 'sync',
         ],
 
+        'fisho' => [
+            'driver' => 'database',
+            'connection' => null, // Same connection/transaction as the submission.
+            'table' => 'jobs',
+            'queue' => 'fisho',
+            'retry_after' => 240,
+            'after_commit' => false,
+        ],
+
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),

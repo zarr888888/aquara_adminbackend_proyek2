@@ -7,10 +7,9 @@ use App\Models\User;
 
 class PreOrderPolicy
 {
-    // Filament lists all orders; mobile history uses its own participant scope.
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(PreOrder::ADMIN_ROLES);
+        return false;
     }
 
     public function viewHistory(User $user): bool
@@ -20,8 +19,7 @@ class PreOrderPolicy
 
     public function view(User $user, PreOrder $preOrder): bool
     {
-        return $this->viewAny($user)
-            || (int) $preOrder->user_id === (int) $user->id
+        return (int) $preOrder->user_id === (int) $user->id
             || (int) $preOrder->pasar?->user_id === (int) $user->id;
     }
 
@@ -32,7 +30,7 @@ class PreOrderPolicy
 
     public function update(User $user, PreOrder $preOrder): bool
     {
-        return $this->viewAny($user);
+        return false;
     }
 
     public function delete(User $user, PreOrder $preOrder): bool

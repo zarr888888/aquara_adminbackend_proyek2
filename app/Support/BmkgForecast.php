@@ -13,7 +13,7 @@ class BmkgForecast
 {
     public const DEFAULT_PORT = 'XJ022';
     public const PORTS = ['XJ022' => 'Karangsong', 'XJ021' => 'Eretan'];
-    public const BASE = 'https://maritim.bmkg.go.id/marine2026-data/pelabuhan/';
+    public const BASE = 'https://dataweb.bmkg.go.id/maritim/fisp/multi-api/pelabuhan/';
 
     public function get(string $code): array
     {
@@ -23,7 +23,7 @@ class BmkgForecast
             'is_mock' => false, 'generated_at' => null, 'issued_at' => null, 'valid_from' => null, 'valid_to' => null, 'items' => []];
 
         // Cache only validated forecasts. Recheck validity even on a cache hit.
-        $key = 'samudera:bmkg:v1:'.$code;
+        $key = 'samudera:bmkg:v2:'.$code;
         $cached = Cache::get($key);
         if ($cached !== null) {
             $data = $cached;
